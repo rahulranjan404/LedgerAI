@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.db
+
+# Backend runtime
+backend/.env
+backend/uploaded_files/
+
+# Node / Next.js
+node_modules/
+.next/
+frontend/.env.local
+frontend/next-env.d.ts
+
+# OS
+.DS_Store
