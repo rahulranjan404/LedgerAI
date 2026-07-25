@@ -29,7 +29,7 @@ are intentionally scoped out or simplified — here's exactly what and why:
 | Minutes of Meeting generation | ✅ Working (rendered as Markdown, viewable per meeting) |
 | Dashboard with DO / DONE columns | ✅ Working, auto-refreshes every 15s |
 | Per-task reminder interval (hours/minutes) | ✅ Working, editable inline |
-| Scheduled reminder emails | ✅ Working via SMTP + APScheduler background job |
+| Scheduled reminder emails | ✅ Working via **Brevo's HTTP API** + APScheduler background job (not raw SMTP — most free hosts, including Render, block outbound SMTP ports entirely) |
 | Email "Yes Completed" / "Still Working" buttons | ✅ Working — real links to a backend confirm endpoint, no login needed |
 | Auto-join a live Google Meet and record it | ❌ Not implemented. Doing this properly requires a headless-browser "bot" that joins as a participant, captures audio, and handles Meet's UI — a separate infra project on its own (e.g. Recall.ai's Meeting Bot API, or building one yourself with headless Chrome + virtual audio routing). The UI lets you paste a Meet link for reference and then upload the recording/transcript once you have it. |
 | Speaker diarization | ❌ Not implemented (local Whisper doesn't provide it). Transcript is treated as one stream. Swap in `pyannote.audio` locally if you need per-speaker labels. |
@@ -64,7 +64,7 @@ frontend/  Next.js 14 (App Router) + TypeScript + Tailwind
 - Node.js 20+
 - A free [Supabase](https://supabase.com) account (database) — no credit card required for the free tier
 - A free [Google AI Studio API key](https://aistudio.google.com/apikey) (task extraction + MoM) — no credit card required
-- An SMTP account to send reminder emails (Gmail with an **App Password** works well)
+- A free [Brevo](https://www.brevo.com) account (sends reminder emails via HTTP API — see why below) — no credit card required
 
 > **Note on local Whisper:** transcription runs entirely on your machine via
 > `faster-whisper` — no API key, no per-minute cost, and no system `ffmpeg`
@@ -72,6 +72,23 @@ frontend/  Next.js 14 (App Router) + TypeScript + Tailwind
 > transcription triggers a one-time model download (tens to a few hundred MB
 > depending on `WHISPER_MODEL_SIZE`), and it runs on your CPU. Start with the
 > `base` model size and a short test clip.
+
+> **Why Brevo instead of Gmail SMTP:** most free hosting platforms — Render's
+> free tier included — block all outbound traffic on SMTP ports 25/465/587
+> to stop free accounts being abused for spam. That block happens at the
+> network level before your username/password are even checked, so it shows
+> up as a connection timeout no matter how correct your Gmail App Password
+> is. Brevo's API sends email over a normal HTTPS POST (port 443, never
+> blocked), and — unlike Resend or SendGrid — only requires verifying a
+> single sender email address rather than a whole custom domain, which
+> makes it the practical free option for a project like this.
+
+### 0.5 Set up Brevo (one-time)
+
+1. Go to [brevo.com](https://www.brevo.com) → sign up free (no card)
+2. Top-right menu → **SMTP & API** → **API Keys** tab → **Generate a new API key** → copy it (this is `BREVO_API_KEY`)
+3. Go to **Senders, Domains & Dedicated IPs** → **Senders** tab → **Add a sender** → enter the email address you want reminders to be sent *from* (can be your own personal email) → Brevo emails you a verification link → click it
+4. That verified email is your `BREVO_SENDER_EMAIL`
 
 ### 0. Create your Supabase project (one-time)
 
@@ -108,8 +125,8 @@ pip install -r requirements.txt
 
 ```bash
 cp .env.example .env
-# edit .env: add DATABASE_URL (from step 0 above), GOOGLE_API_KEY, SMTP_*,
-# and CONFIRM_TOKEN_SECRET (generate one with the command below)
+# edit .env: add DATABASE_URL (step 0), GOOGLE_API_KEY, BREVO_API_KEY +
+# BREVO_SENDER_EMAIL (step 0.5), and CONFIRM_TOKEN_SECRET (generate below)
 python -c "import secrets; print(secrets.token_hex(32))"
 
 uvicorn app.main:app --reload --port 8000
